@@ -32,8 +32,10 @@ with open(args.data) as f:
 print(f"Loaded {len(dataset)} examples from {args.data}")
 
 tokenizer = AutoTokenizer.from_pretrained(args.model)
-model = AutoModelForCausalLM.from_pretrained(args.model, dtype=torch.float32)
-
+device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+print("Device:", device)
+model = AutoModelForCausalLM.from_pretrained(args.model,dtype=torch.float32).to(device)
+model.config.use_cache = False
 
 # --- Build the training examples -------------------------------------------
 def make_example(prompt, answer):
@@ -83,9 +85,11 @@ while time.time() - start < args.seconds:
         epoch += 1
         random.shuffle(examples)  # new order each pass over the data
     input_ids, labels = examples[step % len(examples)]
-
+    input_ids = input_ids.to(device)
+    labels = labels.to(device)
     # Forward pass: passing labels makes the model compute the
     # cross-entropy loss of predicting each next token.
+    optimizer.zero_grad(set_to_none=True)
     loss = model(input_ids=input_ids, labels=labels).loss
     loss.backward()        # compute gradients
     optimizer.step()       # nudge the weights
